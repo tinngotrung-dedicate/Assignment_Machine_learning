@@ -1,0 +1,10 @@
+.venv/
+data/raw/*
+!data/raw/.gitkeep
+reports/results/*
+!reports/results/.gitkeep
+reports/figures/*
+!reports/figures/.gitkeep
+checkpoints/
+__pycache__/
+*.py[cod]

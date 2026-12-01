@@ -1,0 +1,15 @@
+{
+  "dataset": "UCI HAR Dataset",
+  "seeds": [42, 43, 44, 45, 46, 47, 48, 49, 50, 51],
+  "folds": 5,
+  "hidden_layers": [256, 128, 64],
+  "depth_widths": {"1": [256], "2": [256, 128], "3": [256, 128, 64], "5": [256, 128, 64, 32, 16]},
+  "dropout": 0.2,
+  "batch_size": 128,
+  "max_epochs": 100,
+  "patience": 15,
+  "learning_rates": [0.001, 0.0003],
+  "weight_decays": [0.0001, 0.001],
+  "representations": {"R1": 1152, "R2": 561, "R3": 64},
+  "test_subjects": 9
+}
