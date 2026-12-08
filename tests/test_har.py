@@ -3,7 +3,9 @@ import unittest
 from pathlib import Path
 
 from src.har import corrupt, load_split, sample_strata
-from src.features import _continuous_window_gradient, extract_uci_features, fit_feature_scaler, normalize_features, parity_error
+from src.features import _continuous_window_gradient, _features, extract_uci_features, fit_feature_scaler, normalize_features, parity_error
+from src.run_aux import DEPTHS
+from src.run_clean import load_protocol
 
 
 class PipelineChecks(unittest.TestCase):
@@ -47,6 +49,20 @@ class PipelineChecks(unittest.TestCase):
         selected = sample_strata(labels, subjects, .2, 3)
         self.assertEqual(selected.tolist(), sample_strata(labels, subjects, .2, 3).tolist())
         self.assertEqual(len(selected), 4)
+
+    def test_mad_and_iqr_match_matlab_conventions(self):
+        window = np.arange(128, dtype=np.float64)[None, :, None]
+        data = np.concatenate([window, window * 2, window * 3], axis=2)
+        stats = _features(data)
+        expected_mad = np.mean(np.abs(data - data.mean(axis=1, keepdims=True)), axis=1)
+        expected_iqr = np.percentile(data, 75, axis=1, method="hazen") - np.percentile(data, 25, axis=1, method="hazen")
+        np.testing.assert_allclose(stats["mad"], expected_mad, atol=1e-12)
+        np.testing.assert_allclose(stats["iqr"], expected_iqr, atol=1e-12)
+
+    def test_protocol_config_loaded_by_runners(self):
+        protocol = load_protocol()
+        self.assertEqual(protocol["folds"], 5)
+        self.assertEqual(DEPTHS[3], tuple(protocol["hidden_layers"]))
 
 
 if __name__ == "__main__":

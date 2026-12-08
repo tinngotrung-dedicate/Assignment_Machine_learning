@@ -14,41 +14,53 @@ from src.har import load_split
 from src.models import fit_mlp, train_fixed
 
 
+PROTOCOL_PATH = Path(__file__).resolve().parents[1] / "configs/protocol.json"
+
+
+def load_protocol(path=PROTOCOL_PATH):
+    return json.loads(Path(path).read_text())
+
+
 def inputs(data, representation):
     return data["signals"].reshape(len(data["y"]), -1) if representation == "R1" else data["features"]
 
 
-def transform(train, other, representation):
+def transform(train, other, representation, r3_components=64):
     scaler = StandardScaler().fit(train)
     a, b = scaler.transform(train), scaler.transform(other)
     if representation == "R3":
-        pca = PCA(n_components=64, random_state=42).fit(a)
+        pca = PCA(n_components=r3_components, random_state=42).fit(a)
         a, b = pca.transform(a), pca.transform(b)
     return a.astype(np.float32), b.astype(np.float32)
 
 
-def run(seed):
+def run(seed, protocol=None):
+    protocol = protocol or load_protocol()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     train, test = load_split("train"), load_split("test")
     rows, predictions = [], {}
     groups = train["subjects"]
+    widths = tuple(protocol["hidden_layers"])
+    r3_components = int(protocol["representations"]["R3"])
+    folds = int(protocol["folds"])
+    fit_kw = {"widths": widths, "dropout": float(protocol["dropout"]), "batch_size": int(protocol["batch_size"]), "epochs": int(protocol["max_epochs"]), "patience": int(protocol["patience"]), "device": device}
     for representation in ("R1", "R2", "R3"):
         x, xt = inputs(train, representation), inputs(test, representation)
         scores = {}
-        for lr in (1e-3, 3e-4):
-            for wd in (1e-4, 1e-3):
+        for lr in protocol["learning_rates"]:
+            for wd in protocol["weight_decays"]:
                 fold_scores, best_epochs = [], []
-                for fold, (ti, vi) in enumerate(GroupKFold(5).split(x, train["y"], groups), start=1):
-                    a, b = transform(x[ti], x[vi], representation)
-                    _, score, best_epoch = fit_mlp(a, train["y"][ti], b, train["y"][vi], seed=seed + fold, lr=lr, weight_decay=wd, device=device)
+                for fold, (ti, vi) in enumerate(GroupKFold(folds).split(x, train["y"], groups), start=1):
+                    a, b = transform(x[ti], x[vi], representation, r3_components=r3_components)
+                    _, score, best_epoch = fit_mlp(a, train["y"][ti], b, train["y"][vi], seed=seed + fold, lr=lr, weight_decay=wd, **fit_kw)
                     fold_scores.append(score)
                     best_epochs.append(best_epoch)
                     print(json.dumps({"seed": seed, "representation": representation, "lr": lr, "weight_decay": wd, "fold": fold, "macro_f1": score, "best_epoch": best_epoch}), flush=True)
                 scores[(lr, wd)] = (float(np.mean(fold_scores)), int(np.median(best_epochs)))
         lr, wd = max(scores, key=lambda hp: scores[hp][0])
         epochs = scores[(lr, wd)][1]
-        a, b = transform(x, xt, representation)
-        model = train_fixed(a, train["y"], seed=seed, widths=(256, 128, 64), lr=lr, weight_decay=wd, epochs=epochs, device=device)
+        a, b = transform(x, xt, representation, r3_components=r3_components)
+        model = train_fixed(a, train["y"], seed=seed, widths=widths, lr=lr, weight_decay=wd, epochs=epochs, device=device, dropout=float(protocol["dropout"]), batch_size=int(protocol["batch_size"]))
         model.eval()
         start = time.perf_counter()
         with torch.no_grad():
@@ -61,11 +73,12 @@ def run(seed):
 
 
 if __name__ == "__main__":
+    protocol = load_protocol()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44, 45, 46])
+    parser.add_argument("--seeds", type=int, nargs="+", default=protocol["seeds"])
     args = parser.parse_args()
     out = Path("reports/results")
     out.mkdir(parents=True, exist_ok=True)
     for seed in args.seeds:
-        result = run(seed)
+        result = run(seed, protocol=protocol)
         (out / f"clean_seed_{seed}.json").write_text(json.dumps(result, indent=2))

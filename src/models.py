@@ -20,9 +20,9 @@ class MLP(nn.Module):
         return self.network(x)
 
 
-def fit_mlp(x_train, y_train, x_valid, y_valid, *, seed=42, widths=(256, 128, 64), lr=1e-3, weight_decay=1e-4, batch_size=128, epochs=100, patience=15, device="cpu"):
+def fit_mlp(x_train, y_train, x_valid, y_valid, *, seed=42, widths=(256, 128, 64), dropout=0.2, lr=1e-3, weight_decay=1e-4, batch_size=128, epochs=100, patience=15, device="cpu"):
     torch.manual_seed(seed)
-    model = MLP(x_train.shape[1], widths=widths).to(device)
+    model = MLP(x_train.shape[1], widths=widths, dropout=dropout).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     loss_fn = nn.CrossEntropyLoss()
     train = DataLoader(TensorDataset(torch.as_tensor(x_train, dtype=torch.float32), torch.as_tensor(y_train, dtype=torch.long)), batch_size=batch_size, shuffle=True, generator=torch.Generator().manual_seed(seed))
@@ -48,12 +48,12 @@ def fit_mlp(x_train, y_train, x_valid, y_valid, *, seed=42, widths=(256, 128, 64
     return model, best_f1, best_epoch
 
 
-def train_fixed(x, y, *, seed, widths, lr, weight_decay, epochs, device):
+def train_fixed(x, y, *, seed, widths, lr, weight_decay, epochs, device, dropout=0.2, batch_size=128):
     torch.manual_seed(seed)
-    model = MLP(x.shape[1], widths=widths).to(device)
+    model = MLP(x.shape[1], widths=widths, dropout=dropout).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     loss_fn = nn.CrossEntropyLoss()
-    loader = DataLoader(TensorDataset(torch.as_tensor(x, dtype=torch.float32), torch.as_tensor(y, dtype=torch.long)), batch_size=128, shuffle=True, generator=torch.Generator().manual_seed(seed))
+    loader = DataLoader(TensorDataset(torch.as_tensor(x, dtype=torch.float32), torch.as_tensor(y, dtype=torch.long)), batch_size=batch_size, shuffle=True, generator=torch.Generator().manual_seed(seed))
     for _ in range(epochs):
         model.train()
         for xb, yb in loader:

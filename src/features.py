@@ -38,11 +38,11 @@ def _features(data, vector=False):
     stats = {
         "mean": data.mean(axis=1),
         "std": data.std(axis=1, ddof=1),
-        "mad": np.median(np.abs(data - np.median(data, axis=1, keepdims=True)), axis=1),
+        "mad": np.mean(np.abs(data - np.mean(data, axis=1, keepdims=True)), axis=1),
         "max": data.max(axis=1),
         "min": data.min(axis=1),
         "energy": np.mean(data * data, axis=1),
-        "iqr": np.percentile(data, 75, axis=1) - np.percentile(data, 25, axis=1),
+        "iqr": np.percentile(data, 75, axis=1, method="hazen") - np.percentile(data, 25, axis=1, method="hazen"),
         "entropy": np.stack([_entropy(data[:, :, c]) for c in range(channels)], axis=1),
     }
     stats["sma"] = np.mean(np.sum(np.abs(data), axis=2), axis=1) if channels == 3 else np.mean(np.abs(data[:, :, 0]), axis=1)
