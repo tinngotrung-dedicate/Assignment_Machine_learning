@@ -1,0 +1,1 @@
+Terminated                 "$HAR_PY" -c 'from src.summarize import summarize; summarize()' > logs/summary.log 2>&1
