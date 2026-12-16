@@ -89,13 +89,54 @@ Thứ tự macro-F1 trung bình vẫn là R2, R3, R1. Khoảng tin cậy 95% boo
 
 Lượt GPU mất 18 phút 28 giây để huấn luyện, còn lượt CPU mất khoảng 17 phút 18 giây. Cả hai chưa tính bootstrap. GPU chạy bốn seed đồng thời và có lúc chia sẻ thiết bị với project khác. CPU chạy năm seed đồng thời. Early stopping có thể làm số epoch khác nhau. Các số đo phản ánh hai cấu hình chạy thực tế.
 
+### Mở rộng: 1D-CNN, BiLSTM trên tín hiệu thô (20 seed GPU), bootstrap cho baseline và độ bền nhiễu
+
+Để kiểm tra việc R1 thua R2 là do tín hiệu thô thiếu thông tin hay do làm phẳng cửa sổ làm mất cấu trúc thời gian, nghiên cứu bổ sung hai kiến trúc chuỗi trên cùng 20 seed GPU (42–61) với chuẩn hóa theo kênh cục bộ trong từng fold: `CNN1D` (ba tầng `Conv1d` + `BatchNorm1d` + `AdaptiveAvgPool1d`, 94.726 tham số) và `BiLSTM` (2 tầng bidirectional LSTM `hidden=64` + temporal mean pooling, 138.502 tham số). Đồng thời, `src.eval_extensions` tính khoảng tin cậy 95% bootstrap ghép cặp theo 9 subject test (5.000 lần lấy mẫu lại, seed 2026) cho toàn bộ 7 mô hình.
+
+| Mô hình / Biểu diễn | Macro-F1 (mean ± SD) | Accuracy (mean ± SD) | CI 95% theo người cho macro-F1 |
+|---|---:|---:|---:|
+| BiLSTM · Tín hiệu thô 128×9 (20 seed) | 0.8996 ± 0.0150 | 0.8998 ± 0.0126 | [0.8177, 0.9604] |
+| R1 · MLP trên tín hiệu làm phẳng (20 seed) | 0.9084 ± 0.0054 | 0.9086 ± 0.0052 | [0.8332, 0.9644] |
+| CNN1D · Tín hiệu thô 128×9 (20 seed) | 0.9332 ± 0.0097 | 0.9324 ± 0.0097 | [0.8737, 0.9771] |
+| R2 · MLP trên 561 đặc trưng UCI (20 seed) | 0.9445 ± 0.0053 | 0.9447 ± 0.0053 | [0.9129, 0.9699] |
+| Logistic Regression · 561 đặc trưng UCI | 0.9490 | 0.9488 | [0.9095, 0.9769] |
+| RBF SVM · 561 đặc trưng UCI | 0.9540 | 0.9549 | [0.9301, 0.9746] |
+
+Khoảng tin cậy 95% bootstrap ghép cặp cho hiệu số macro-F1:
+- `CNN1D − R1`: **`[0.0118, 0.0415]`** và `BiLSTM − CNN1D`: **`[−0.0584, −0.0152]`** (tích chập cục bộ vượt chắc chắn cả MLP làm phẳng lẫn BiLSTM trên cùng tín hiệu thô).
+- `BiLSTM − R1`: `[−0.0182, −0.0003]`, `BiLSTM − R2`: `[−0.0994, −0.0021]`.
+- `CNN1D − R2`: `[−0.0460, 0.0186]`, `CNN1D − R3`: `[−0.0307, 0.0529]` (đều chứa 0).
+- `SVM_RBF − R2`: `[−0.0026, 0.0253]`, `LR − R2`: `[−0.0045, 0.0116]`, `SVM_RBF − CNN1D`: `[−0.0178, 0.0681]` (đều chứa 0 trên 9 subject test).
+
+So sánh recall trung bình qua 20 seed cho thấy `CNN1D` vượt cả `R1`, `BiLSTM` và `R2` ở ba hoạt động động lực (`WALKING` 99,0%, `WALKING_UPSTAIRS` 96,4%, `WALKING_DOWNSTAIRS` 99,5%), nhưng vẫn thấp hơn `R2` ở `SITTING` (79,3% so với 87,4%) và `STANDING` (87,2% so với 95,9%) do các đặc trưng góc/trọng lực thủ công của `R2` phân biệt tư thế tĩnh tốt hơn. Độ trễ suy luận batch-1 trung vị trên RTX 5070 Ti là 874,2 µs (`p95` = 1.413,4 µs) cho `CNN1D` và 2.293,2 µs (`p95` = 3.616,6 µs) cho `BiLSTM`.
+
+Đánh giá độ bền nhiễu trên 10 seed (`42–51`) với cùng nhiễu thực nghiệm giữa `R1`, `CNN1D` và `BiLSTM` cho thấy sự đánh đổi rõ rệt:
+
+| Điều kiện nhiễu | R1 (MLP) | CNN1D | BiLSTM |
+|---|---:|---:|---:|
+| Sạch (`50 Hz`) | 0.9079 | **0.9382** | 0.9032 |
+| Gaussian noise (`σ = 0.25`) | 0.9067 | **0.9289** | 0.9028 |
+| Gaussian noise (`σ = 0.5`) | **0.9050** | 0.7635 | 0.9018 |
+| Gaussian noise (`σ = 1.0`) | **0.8877** | 0.5809 | 0.8550 |
+| Mất 1 kênh cảm biến | 0.8681 | **0.8920** | 0.8335 |
+| Mất 3 kênh cảm biến | 0.7262 | **0.7426** | 0.7001 |
+| Giảm tần số (`12.5 Hz`) | 0.9091 | **0.9297** | 0.9007 |
+
+`CNN1D` giữ ưu thế khi nhiễu nhẹ (`σ ≤ 0.25`), mất kênh hoặc giảm tần số lấy mẫu (`25 Hz`, `12.5 Hz`), nhưng suy giảm mạnh dưới nhiễu Gaussian lớn (`σ ≥ 0.5`), trong khi `R1` và `BiLSTM` chịu nhiễu biên độ cao tốt hơn. Chi tiết lưu tại `reports/results/extensions_summary.json` và `reports/results/corruption_summary.json`.
+
+![So sánh các mô hình với CI 95% theo subject](figures/model_comparison_ci.png)
+
+![Recall theo hoạt động (20 seed GPU)](figures/activity_recall_comparison.png)
+
+![Độ bền nhiễu của R1, BiLSTM và CNN1D](figures/corruption_robustness.png)
+
 ## Hạn chế
 
 Tập test chỉ có chín người. Thêm seed giúp đo độ dao động khi huấn luyện nhưng không tăng số người được đánh giá. Bộ trích xuất 561 đặc trưng tự dựng chưa đạt ngưỡng đối chiếu với ma trận UCI (sai số tuyệt đối tối đa 1,981 ở ngưỡng 0,0001). R2 dùng đặc trưng chính thức và nghiên cứu chưa đánh giá độ bền khi tín hiệu bị nhiễu hoặc mất kênh. Phép đo suy luận chỉ bao gồm mô hình.
 
 ## Kết luận
 
-R2 đạt macro-F1 trung bình cao nhất trong ba MLP trên lượt GPU 20 seed (0,9445), tiếp theo là R3 (0,9192) và R1 (0,9084). Lượt CPU tái lập cùng thứ tự. Khoảng tin cậy ghép cặp ủng hộ R2 cao hơn R3 trên split này, còn chênh lệch giữa R2 và R1 vẫn chưa rõ ở mức người tham gia. Phân tích mô tả từ lượt 10 seed cho thấy R2 cải thiện recall nhiều nhất ở đứng và ngồi. Trong các thí nghiệm phụ, RBF SVM trên đặc trưng UCI đạt macro-F1 0,954, cao hơn điểm trung bình của MLP R2.
+R2 đạt macro-F1 trung bình cao nhất trong ba MLP trên lượt GPU 20 seed (0,9445), tiếp theo là R3 (0,9192) và R1 (0,9084). Lượt CPU tái lập cùng thứ tự. Khoảng tin cậy ghép cặp ủng hộ R2 cao hơn R3 trên split này, còn chênh lệch giữa R2 và R1 vẫn chưa rõ ở mức người tham gia. Phân tích mô tả từ lượt 10 seed cho thấy R2 cải thiện recall nhiều nhất ở đứng và ngồi. Trong thí nghiệm mở rộng, `CNN1D` trên tín hiệu thô đạt `0,9332 ± 0,0097` và vượt chắc chắn cả `R1` (`[0,0118, 0,0415]`) lẫn `BiLSTM` (`0,8996 ± 0,0150`), cho thấy tích chập 1D khai thác cấu trúc thời gian tốt hơn làm phẳng lẫn BiLSTM trên cửa sổ 128 mẫu sạch, dù vẫn chịu nhiễu Gaussian mạnh (`σ ≥ 0,5`) kém hơn `R1`. `RBF SVM` đạt `0,9540`, nhưng khoảng tin cậy ghép cặp `SVM_RBF − R2` (`[−0,0026, 0,0253]`) vẫn chứa 0 trên 9 subject test.
 
 ## Future work
 

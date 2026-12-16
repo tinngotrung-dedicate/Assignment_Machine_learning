@@ -8,3 +8,4 @@ reports/figures/*
 checkpoints/
 __pycache__/
 *.py[cod]
+plan.md

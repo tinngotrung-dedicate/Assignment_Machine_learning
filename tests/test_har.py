@@ -4,8 +4,11 @@ from pathlib import Path
 
 from src.har import corrupt, load_split, sample_strata
 from src.features import _continuous_window_gradient, _features, extract_uci_features, fit_feature_scaler, normalize_features, parity_error
+from src.models import BiLSTM, CNN1D
 from src.run_aux import DEPTHS
+from src.run_bilstm import standardize_sequence
 from src.run_clean import load_protocol
+from src.run_cnn1d import standardize_channels
 
 
 class PipelineChecks(unittest.TestCase):
@@ -63,6 +66,34 @@ class PipelineChecks(unittest.TestCase):
         protocol = load_protocol()
         self.assertEqual(protocol["folds"], 5)
         self.assertEqual(DEPTHS[3], tuple(protocol["hidden_layers"]))
+
+    def test_cnn1d_forward_and_channel_standardization(self):
+        import torch
+
+        rng = np.random.default_rng(7)
+        train_sig = rng.normal(loc=2.0, scale=3.0, size=(16, 128, 9)).astype(np.float32)
+        test_sig = rng.normal(loc=10.0, scale=5.0, size=(4, 128, 9)).astype(np.float32)
+        tr_out, te_out = standardize_channels(train_sig, test_sig)
+        self.assertEqual(tr_out.shape, (16, 9, 128))
+        self.assertEqual(te_out.shape, (4, 9, 128))
+        np.testing.assert_allclose(tr_out.mean(axis=(0, 2)), 0.0, atol=1e-5)
+        np.testing.assert_allclose(tr_out.std(axis=(0, 2)), 1.0, atol=1e-5)
+        logits = CNN1D(in_channels=9, classes=6)(torch.from_numpy(tr_out[:2]))
+        self.assertEqual(tuple(logits.shape), (2, 6))
+
+    def test_bilstm_forward_and_sequence_standardization(self):
+        import torch
+
+        rng = np.random.default_rng(11)
+        train_sig = rng.normal(loc=-1.0, scale=2.5, size=(12, 128, 9)).astype(np.float32)
+        test_sig = rng.normal(loc=5.0, scale=4.0, size=(4, 128, 9)).astype(np.float32)
+        tr_out, te_out = standardize_sequence(train_sig, test_sig)
+        self.assertEqual(tr_out.shape, (12, 128, 9))
+        self.assertEqual(te_out.shape, (4, 128, 9))
+        np.testing.assert_allclose(tr_out.mean(axis=(0, 1)), 0.0, atol=1e-5)
+        np.testing.assert_allclose(tr_out.std(axis=(0, 1)), 1.0, atol=1e-5)
+        logits = BiLSTM(in_channels=9, classes=6)(torch.from_numpy(tr_out[:2]))
+        self.assertEqual(tuple(logits.shape), (2, 6))
 
 
 if __name__ == "__main__":
