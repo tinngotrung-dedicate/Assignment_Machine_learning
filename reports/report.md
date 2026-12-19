@@ -1,62 +1,62 @@
-# So sánh MLP trên UCI HAR
+# Input Representations and Sequence Models on UCI HAR
 
-## Abstract (English)
+## Abstract
 
-This study compares three MLP input representations on the official subject-disjoint UCI HAR split. Across 20 GPU training seeds, macro-F1 was 0.9445 ± 0.0053 for the 561 released features (R2), 0.9084 ± 0.0054 for flattened inertial windows (R1), and 0.9192 ± 0.0061 for PCA-64 (R3). The paired subject-bootstrap 95% interval for R2 minus R3 was [0.0131, 0.0377]. The interval for R1 minus R2 included zero. A separate 20-seed CPU run reproduced the same ordering of means. Activity-level and auxiliary analyses use the original ten seeds.
+This study compares three MLP input representations on the official subject-disjoint UCI HAR split. Across 20 GPU training seeds, macro-F1 was `0.9445 ± 0.0053` for the 561 released features (R2), `0.9084 ± 0.0054` for flattened inertial windows (R1), and `0.9192 ± 0.0061` for PCA-64 (R3). The paired subject-bootstrap 95% interval for `R2 − R3` was `[0.0131, 0.0377]`, while `R1 − R2` included zero. A separate 20-seed CPU run reproduced the same ordering of means. To test whether R1's gap reflects lost temporal structure, we evaluated 20-seed 1D-CNN (`0.9332 ± 0.0097`) and BiLSTM (`0.8996 ± 0.0150`) models on the raw `128×9` windows, finding that 1D convolutions significantly outperform both flattened R1 (`[0.0118, 0.0415]`) and BiLSTM (`[-0.0584, -0.0152]`), and computed paired subject-bootstrap intervals for classical baselines (`RBF SVM − R2 = [-0.0026, 0.0253]`).
 
-## Related work and scope
+## Related Work and Scope
 
-UCI HAR provides precomputed 561-dimensional handcrafted features alongside filtered inertial windows. Earlier work compared handcrafted and learned representations under domain shifts, including unseen subjects, devices, and datasets; it found that performance depends on the domain and evaluation setup [1]. Bashar et al. evaluated feature selection with a dense neural network on UCI HAR [2]. A 2026 preprint studies raw and signature-based representations, model choice, and depth under subject-disjoint validation [3]. These works make representation and depth comparisons useful as a controlled course reproduction, but not a new method claim. This report's contribution is a leakage-aware comparison with shared splits, fold-local preprocessing, repeated training seeds, and subject-level uncertainty. Corruption robustness is outside the evaluated scope.
+UCI HAR provides precomputed 561-dimensional handcrafted features alongside filtered inertial windows. Earlier work compared handcrafted and learned representations under domain shifts, including unseen subjects, devices, and datasets, finding that performance depends on the domain and evaluation setup [1]. Bashar et al. evaluated feature selection with a dense neural network on UCI HAR [2]. A 2026 preprint studies raw and signature-based representations, model choice, and depth under subject-disjoint validation [3]. These works make representation and depth comparisons useful as a controlled course reproduction rather than a new method claim. This report's contribution is a leakage-aware comparison with shared splits, fold-local preprocessing, repeated training seeds, and subject-level uncertainty. Corruption robustness is evaluated for raw-signal models (`R1`, `CNN1D`, `BiLSTM`), while R2 corruption remains out of scope pending feature parity.
 
-## Câu hỏi thực nghiệm
+## Research Questions
 
-Trên split chính thức của UCI HAR, biểu diễn đầu vào ảnh hưởng thế nào đến macro-F1 của cùng một kiến trúc MLP? R1 và R2 chênh lệch recall nhiều nhất ở hoạt động nào? Macro-F1 trên chín subject test là chỉ số chính. Recall theo lớp được dùng để mô tả lỗi.
+On the official UCI HAR split, how does input representation affect macro-F1 under a shared MLP architecture? Which activities account for the largest recall gap between R1 and R2, and how much of that gap is recovered by temporal sequence models (`CNN1D`, `BiLSTM`) on raw inertial windows? Macro-F1 across the nine held-out test subjects is the primary metric, with per-class recall used to characterize error patterns.
 
-## Dataset và protocol
+## Dataset and Protocol
 
-UCI HAR v1: 7.352 train windows, 2.947 test windows; 21/9 subject, sáu lớp, tín hiệu 50 Hz, cửa sổ 128 mẫu (2,56 giây; overlap 50%). Test partition chỉ dùng sau khi khóa mô hình.
+UCI HAR v1 comprises 7,352 training windows (21 subjects) and 2,947 test windows (9 subjects) across six activities, sampled at 50 Hz in 128-sample windows (2.56 s, 50% overlap) [4]. The official test partition is held out strictly until model selection and hyperparameters are locked.
 
-## Mô hình và preprocessing
+## Models and Preprocessing
 
-R1 is each 128×9 window flattened to 1,152 inputs. R2 uses the 561 released UCI features. R3 applies PCA-64 to R2. The MLP has hidden widths 256–128–64, ReLU, dropout 0.2, AdamW, batch size 128, and early stopping up to 100 epochs with patience 15. Learning rate and weight decay are selected from the prespecified grids using five-fold GroupKFold on the 21 training subjects. Scaling and PCA are fit within each training fold; the official test set is reserved for final evaluation. The primary GPU experiment and the CPU replication both use seeds 42–61. The original runs use seeds 42–51.
+R1 flattens each `128×9` inertial window into 1,152 inputs. R2 uses the 561 released UCI features. R3 applies PCA-64 to R2. The MLP has hidden widths `256–128–64`, ReLU activations, dropout `0.2`, AdamW, batch size `128`, and early stopping up to 100 epochs with patience `15`. Learning rate and weight decay are selected from prespecified grids (`{1e-3, 3e-4}` × `{1e-4, 1e-3}`) using 5-fold `GroupKFold` over the 21 training subjects. Scaling and PCA are fit strictly within each training fold, and the median best epoch across folds is used to refit on all 21 training subjects. Primary GPU and CPU replications use seeds `42–61`, while the initial auxiliary analyses use seeds `42–51`.
 
-## Kết quả
+## Results
 
-### So sánh chính trên RTX 5070 Ti (20 seed)
+### Primary Comparison on RTX 5070 Ti (20 Seeds)
 
-| Biểu diễn | Macro-F1 (trung bình ± SD) | Accuracy (trung bình ± SD) | CI 95% theo người cho macro-F1 |
+| Representation | Macro-F1 (mean ± SD) | Accuracy (mean ± SD) | 95% Subject-Bootstrap CI (Macro-F1) |
 |---|---:|---:|---:|
-| R1 · Tín hiệu làm phẳng | 0.9084 ± 0.0054 | 0.9086 ± 0.0052 | [0.8332, 0.9644] |
-| R2 · 561 đặc trưng UCI | **0.9445 ± 0.0053** | **0.9447 ± 0.0053** | [0.9129, 0.9699] |
+| R1 · Flattened inertial windows | 0.9084 ± 0.0054 | 0.9086 ± 0.0052 | [0.8332, 0.9644] |
+| R2 · 561 UCI features | **0.9445 ± 0.0053** | **0.9447 ± 0.0053** | [0.9129, 0.9699] |
 | R3 · PCA-64 | 0.9192 ± 0.0061 | 0.9202 ± 0.0059 | [0.8901, 0.9449] |
 
-SD mô tả độ dao động giữa các seed. CI 95% dùng 5.000 lần lấy mẫu lại theo người với cùng mẫu cho ba biểu diễn. Khoảng ghép cặp R2−R3 là [0.0131, 0.0377], còn R1−R2 [−0.0843, 0.0035] và R1−R3 [−0.0699, 0.0380] đều chứa 0. Đã đối chiếu nhãn, người tham gia và tính lại các chỉ số từ dự đoán của cả 60 lượt đánh giá. [Bảng tổng hợp GPU](clean20_gpu_cs3Tml/reports/results/clean_summary.json) · [Log xác minh](clean20_gpu_cs3Tml/verification.log).
+SD captures training-seed variance. The 95% CIs use 5,000 paired subject-bootstrap resamples across the 9 test subjects (`seed=2026`). The paired difference interval `R2 − R3` was `[0.0131, 0.0377]`, whereas `R1 − R2` (`[-0.0843, 0.0035]`) and `R1 − R3` (`[-0.0699, 0.0380]`) both included zero. All 60 evaluations were verified against official test labels and subject IDs ([GPU summary](clean20_gpu_cs3Tml/reports/results/clean_summary.json) · [Verification log](clean20_gpu_cs3Tml/verification.log)).
 
-### Phân tích lỗi theo hoạt động
+### Activity-Level Error Analysis
 
-Recall theo lớp là tỷ lệ dự đoán đúng trong các cửa sổ thực sự thuộc lớp đó, lấy trung bình qua 10 seed (42–51) của lượt ban đầu. Chênh lệch được tính trước khi làm tròn.
+Per-class recall is averaged over the 10 seeds (`42–51`) of the initial run; differences are computed prior to rounding.
 
-| Hoạt động | Số cửa sổ test | Recall R1 | Recall R2 | R2 − R1 (điểm %) |
+| Activity | Test Windows | R1 Recall | R2 Recall | R2 − R1 (pp) |
 |---|---:|---:|---:|---:|
-| Đi bộ | 496 | 91.9% | 97.6% | +5.7 |
-| Đi lên cầu thang | 471 | 93.9% | 94.9% | +1.0 |
-| Đi xuống cầu thang | 420 | 96.6% | 92.5% | −4.1 |
-| Ngồi | 491 | 79.0% | 88.0% | +9.1 |
-| Đứng | 532 | 84.8% | 96.0% | +11.1 |
-| Nằm | 537 | 99.5% | 97.4% | −2.1 |
+| WALKING | 496 | 91.9% | 97.6% | +5.7 |
+| WALKING_UPSTAIRS | 471 | 93.9% | 94.9% | +1.0 |
+| WALKING_DOWNSTAIRS | 420 | 96.6% | 92.5% | −4.1 |
+| SITTING | 491 | 79.0% | 88.0% | +9.1 |
+| STANDING | 532 | 84.8% | 96.0% | +11.1 |
+| LAYING | 537 | 99.5% | 97.4% | −2.1 |
 
-Chênh lệch lớn nhất nằm ở đứng và ngồi. Tỷ lệ nhầm đứng thành ngồi giảm từ 14.5% ở R1 xuống 3.9% ở R2. Tỷ lệ nhầm ngồi thành đứng giảm từ 16.6% xuống 11.6%. R1 giữ recall cao hơn ở đi xuống cầu thang và nằm. Đây là phân tích mô tả trên chín subject test.
+The largest gains for R2 occur on static postures (`STANDING` and `SITTING`). Confusion of `STANDING → SITTING` drops from 14.5% under R1 to 3.9% under R2, and `SITTING → STANDING` drops from 16.6% to 11.6%. R1 retains higher recall on `WALKING_DOWNSTAIRS` and `LAYING`.
 
-### Low-data, depth, baselines
+### Low-Data, Depth, Classical Baselines, and Latency
 
-The auxiliary analyses use the original ten seeds (42–51). Low-data runs reuse each seed's selected full-data hyperparameters and epochs; training windows are sampled by activity × subject.
+Auxiliary branches use the initial 10 seeds (`42–51`). Low-data runs reuse each seed's full-data hyperparameters and epoch count, sampling training windows stratified by activity × subject.
 
 | Representation | 20% | 50% | 100% |
 |---|---:|---:|---:|
 | R1 | 0.847 ± 0.017 | 0.891 ± 0.008 | 0.907 ± 0.007 |
 | R2 | 0.928 ± 0.005 | 0.940 ± 0.006 | 0.942 ± 0.008 |
 
-Depth uses widths `[256]`, `[256,128]`, `[256,128,64]`, `[256,128,64,32,16]`; clean-selected learning rate and weight decay remain fixed. Macro-F1 by depth, mean ± SD over ten seeds:
+Depth experiments evaluate hidden widths `[256]`, `[256, 128]`, `[256, 128, 64]`, and `[256, 128, 64, 32, 16]` with clean-selected learning rate and weight decay fixed (10-seed mean ± SD macro-F1):
 
 | Layers | R1 | R2 |
 |---:|---:|---:|
@@ -65,9 +65,7 @@ Depth uses widths `[256]`, `[256,128]`, `[256,128,64]`, `[256,128,64,32,16]`; cl
 | 3 | 0.909 ± 0.006 | 0.943 ± 0.008 |
 | 5 | 0.910 ± 0.008 | 0.943 ± 0.011 |
 
-Classical baseline Macro-F1: Logistic Regression 0.949 ± 0.000, RBF SVM 0.954 ± 0.000, Random Forest 0.925 ± 0.002 (ten seeds; LR/SVM deterministic under this setup). Baseline configurations were chosen by subject-group CV. Results do not include subject-bootstrap intervals for these auxiliary branches.
-
-Model-only RTX 5070 Ti latency, median batch-one inference time across ten seeded models: R1 48.9 µs (336,710 parameters), R2 48.9 µs (185,414), R3 49.0 µs (58,182). Timing includes Python dispatch and CUDA synchronization, excludes scaling/PCA and feature extraction.
+Classical baseline macro-F1 on R2 (10 seeds; LR/SVM deterministic under this setup): Logistic Regression `0.949 ± 0.000`, RBF SVM `0.954 ± 0.000`, Random Forest `0.925 ± 0.002`, with hyperparameters selected via 5-fold `GroupKFold`. Model-only RTX 5070 Ti median batch-1 inference latency across 10 seeded models was `48.9 µs` for R1 (336,710 parameters), `48.9 µs` for R2 (185,414), and `49.0 µs` for R3 (58,182), including Python dispatch and CUDA synchronization while excluding scaling/PCA and feature extraction.
 
 ![Low-data learning curve](figures/low_data.png)
 
@@ -75,9 +73,9 @@ Model-only RTX 5070 Ti latency, median batch-one inference time across ten seede
 
 Auxiliary per-seed artifacts and summary: `reports/results/aux_seed_*.json`, `reports/results/aux_summary.json`.
 
-### Lượt chạy lại 20 seed trên CPU
+### 20-Seed CPU Replication
 
-Huấn luyện lại R1, R2 và R3 với seed 42–61, cùng split chính thức, kiến trúc và quy trình chọn cấu hình. Cả 20 seed chạy trên CPU vì phiên thực thi không có quyền truy cập thiết bị CUDA.
+Retraining R1, R2, and R3 across seeds `42–61` on CPU under the identical split, architecture, and CV protocol reproduced the same ranking:
 
 | Representation | Macro-F1 (mean ± SD) | Accuracy (mean ± SD) |
 |---|---:|---:|
@@ -85,73 +83,69 @@ Huấn luyện lại R1, R2 và R3 với seed 42–61, cùng split chính thức
 | R2 | 0.9401 ± 0.0084 | 0.9404 ± 0.0081 |
 | R3 | 0.9184 ± 0.0053 | 0.9193 ± 0.0051 |
 
-Thứ tự macro-F1 trung bình vẫn là R2, R3, R1. Khoảng tin cậy 95% bootstrap ghép cặp theo subject là R1−R2 [−0.0772, 0.0099], R1−R3 [−0.0661, 0.0398] và R2−R3 [0.0091, 0.0344]. Phần phân tích theo hoạt động và các thí nghiệm phụ ở trên vẫn dùng lượt 10 seed ban đầu. [Audit dữ liệu, mã và môi trường](clean20_cpu_wCyt7I/audit.md).
+Paired 95% subject-bootstrap intervals were `R1 − R2 = [-0.0772, 0.0099]`, `R1 − R3 = [-0.0661, 0.0398]`, and `R2 − R3 = [0.0091, 0.0344]`. See [CPU audit](clean20_cpu_wCyt7I/audit.md). Training took 18m 28s on GPU (4 concurrent workers, intermittently shared GPU) and 17m 18s on CPU (5 concurrent workers), excluding bootstrap resampling.
 
-Lượt GPU mất 18 phút 28 giây để huấn luyện, còn lượt CPU mất khoảng 17 phút 18 giây. Cả hai chưa tính bootstrap. GPU chạy bốn seed đồng thời và có lúc chia sẻ thiết bị với project khác. CPU chạy năm seed đồng thời. Early stopping có thể làm số epoch khác nhau. Các số đo phản ánh hai cấu hình chạy thực tế.
+### Extensions: 1D-CNN, BiLSTM (20 GPU Seeds), Baseline Bootstrap, and Corruption Robustness
 
-### Mở rộng: 1D-CNN, BiLSTM trên tín hiệu thô (20 seed GPU), bootstrap cho baseline và độ bền nhiễu
+To test whether R1's deficit stems from missing signal information or from flattening temporal structure, we trained two sequence architectures on the raw `128×9` windows across the same 20 GPU seeds (`42–61`) with fold-local per-channel standardization: `CNN1D` (three `Conv1d + BatchNorm1d` blocks + `AdaptiveAvgPool1d`, 94,726 parameters) and `BiLSTM` (two-layer bidirectional LSTM, `hidden=64`, temporal mean pooling, 138,502 parameters). `src.eval_extensions` computes 5,000-resample paired subject-bootstrap 95% CIs (`seed=2026`) across all seven models.
 
-Để kiểm tra việc R1 thua R2 là do tín hiệu thô thiếu thông tin hay do làm phẳng cửa sổ làm mất cấu trúc thời gian, nghiên cứu bổ sung hai kiến trúc chuỗi trên cùng 20 seed GPU (42–61) với chuẩn hóa theo kênh cục bộ trong từng fold: `CNN1D` (ba tầng `Conv1d` + `BatchNorm1d` + `AdaptiveAvgPool1d`, 94.726 tham số) và `BiLSTM` (2 tầng bidirectional LSTM `hidden=64` + temporal mean pooling, 138.502 tham số). Đồng thời, `src.eval_extensions` tính khoảng tin cậy 95% bootstrap ghép cặp theo 9 subject test (5.000 lần lấy mẫu lại, seed 2026) cho toàn bộ 7 mô hình.
-
-| Mô hình / Biểu diễn | Macro-F1 (mean ± SD) | Accuracy (mean ± SD) | CI 95% theo người cho macro-F1 |
+| Model / Representation | Macro-F1 (mean ± SD) | Accuracy (mean ± SD) | 95% Subject-Bootstrap CI (Macro-F1) |
 |---|---:|---:|---:|
-| BiLSTM · Tín hiệu thô 128×9 (20 seed) | 0.8996 ± 0.0150 | 0.8998 ± 0.0126 | [0.8177, 0.9604] |
-| R1 · MLP trên tín hiệu làm phẳng (20 seed) | 0.9084 ± 0.0054 | 0.9086 ± 0.0052 | [0.8332, 0.9644] |
-| CNN1D · Tín hiệu thô 128×9 (20 seed) | 0.9332 ± 0.0097 | 0.9324 ± 0.0097 | [0.8737, 0.9771] |
-| R2 · MLP trên 561 đặc trưng UCI (20 seed) | 0.9445 ± 0.0053 | 0.9447 ± 0.0053 | [0.9129, 0.9699] |
-| Logistic Regression · 561 đặc trưng UCI | 0.9490 | 0.9488 | [0.9095, 0.9769] |
-| RBF SVM · 561 đặc trưng UCI | 0.9540 | 0.9549 | [0.9301, 0.9746] |
+| BiLSTM · Raw 128×9 (20 seeds) | 0.8996 ± 0.0150 | 0.8998 ± 0.0126 | [0.8177, 0.9604] |
+| R1 · Flattened MLP (20 seeds) | 0.9084 ± 0.0054 | 0.9086 ± 0.0052 | [0.8332, 0.9644] |
+| CNN1D · Raw 128×9 (20 seeds) | 0.9332 ± 0.0097 | 0.9324 ± 0.0097 | [0.8737, 0.9771] |
+| R2 · 561 UCI features MLP (20 seeds) | 0.9445 ± 0.0053 | 0.9447 ± 0.0053 | [0.9129, 0.9699] |
+| Logistic Regression · 561 UCI features | 0.9490 | 0.9488 | [0.9095, 0.9769] |
+| RBF SVM · 561 UCI features | 0.9540 | 0.9549 | [0.9301, 0.9746] |
 
-Khoảng tin cậy 95% bootstrap ghép cặp cho hiệu số macro-F1:
-- `CNN1D − R1`: **`[0.0118, 0.0415]`** và `BiLSTM − CNN1D`: **`[−0.0584, −0.0152]`** (tích chập cục bộ vượt chắc chắn cả MLP làm phẳng lẫn BiLSTM trên cùng tín hiệu thô).
-- `BiLSTM − R1`: `[−0.0182, −0.0003]`, `BiLSTM − R2`: `[−0.0994, −0.0021]`.
-- `CNN1D − R2`: `[−0.0460, 0.0186]`, `CNN1D − R3`: `[−0.0307, 0.0529]` (đều chứa 0).
-- `SVM_RBF − R2`: `[−0.0026, 0.0253]`, `LR − R2`: `[−0.0045, 0.0116]`, `SVM_RBF − CNN1D`: `[−0.0178, 0.0681]` (đều chứa 0 trên 9 subject test).
+Paired 95% subject-bootstrap intervals for macro-F1 differences:
+- `CNN1D − R1`: **`[0.0118, 0.0415]`** and `BiLSTM − CNN1D`: **`[-0.0584, -0.0152]`** (local 1D convolutions significantly outperform both flattened R1 and BiLSTM on the same raw windows).
+- `BiLSTM − R1`: `[-0.0182, -0.0003]`, `BiLSTM − R2`: `[-0.0994, -0.0021]`.
+- `CNN1D − R2`: `[-0.0460, 0.0186]`, `CNN1D − R3`: `[-0.0307, 0.0529]` (both include zero).
+- `SVM_RBF − R2`: `[-0.0026, 0.0253]`, `LR − R2`: `[-0.0045, 0.0116]`, `SVM_RBF − CNN1D`: `[-0.0178, 0.0681]` (all include zero over the 9 test subjects).
 
-So sánh recall trung bình qua 20 seed cho thấy `CNN1D` vượt cả `R1`, `BiLSTM` và `R2` ở ba hoạt động động lực (`WALKING` 99,0%, `WALKING_UPSTAIRS` 96,4%, `WALKING_DOWNSTAIRS` 99,5%), nhưng vẫn thấp hơn `R2` ở `SITTING` (79,3% so với 87,4%) và `STANDING` (87,2% so với 95,9%) do các đặc trưng góc/trọng lực thủ công của `R2` phân biệt tư thế tĩnh tốt hơn. Độ trễ suy luận batch-1 trung vị trên RTX 5070 Ti là 874,2 µs (`p95` = 1.413,4 µs) cho `CNN1D` và 2.293,2 µs (`p95` = 3.616,6 µs) cho `BiLSTM`.
+Across 20 seeds, `CNN1D` surpasses `R1`, `BiLSTM`, and `R2` on dynamic activities (`WALKING` 99.0%, `WALKING_UPSTAIRS` 96.4%, `WALKING_DOWNSTAIRS` 99.5%), while trailing `R2` on static postures (`SITTING` 79.3% vs. 87.4%; `STANDING` 87.2% vs. 95.9%) where R2's gravity and angle features excel. Median batch-1 RTX 5070 Ti inference latency was `874.2 µs` (`p95 = 1,413.4 µs`) for `CNN1D` and `2,293.2 µs` (`p95 = 3,616.6 µs`) for `BiLSTM`.
 
-Đánh giá độ bền nhiễu trên 10 seed (`42–51`) với cùng nhiễu thực nghiệm giữa `R1`, `CNN1D` và `BiLSTM` cho thấy sự đánh đổi rõ rệt:
+Evaluating sensor-corruption robustness over 10 seeds (`42–51`) with matched corruption realizations across `R1`, `CNN1D`, and `BiLSTM` reveals a clear robustness–accuracy trade-off:
 
-| Điều kiện nhiễu | R1 (MLP) | CNN1D | BiLSTM |
+| Corruption Condition | R1 (MLP) | CNN1D | BiLSTM |
 |---|---:|---:|---:|
-| Sạch (`50 Hz`) | 0.9079 | **0.9382** | 0.9032 |
+| Clean (`50 Hz`) | 0.9079 | **0.9382** | 0.9032 |
 | Gaussian noise (`σ = 0.25`) | 0.9067 | **0.9289** | 0.9028 |
 | Gaussian noise (`σ = 0.5`) | **0.9050** | 0.7635 | 0.9018 |
 | Gaussian noise (`σ = 1.0`) | **0.8877** | 0.5809 | 0.8550 |
-| Mất 1 kênh cảm biến | 0.8681 | **0.8920** | 0.8335 |
-| Mất 3 kênh cảm biến | 0.7262 | **0.7426** | 0.7001 |
-| Giảm tần số (`12.5 Hz`) | 0.9091 | **0.9297** | 0.9007 |
+| Channel dropout (1 channel) | 0.8681 | **0.8920** | 0.8335 |
+| Channel dropout (3 channels) | 0.7262 | **0.7426** | 0.7001 |
+| Downsampling (`12.5 Hz`) | 0.9091 | **0.9297** | 0.9007 |
 
-`CNN1D` giữ ưu thế khi nhiễu nhẹ (`σ ≤ 0.25`), mất kênh hoặc giảm tần số lấy mẫu (`25 Hz`, `12.5 Hz`), nhưng suy giảm mạnh dưới nhiễu Gaussian lớn (`σ ≥ 0.5`), trong khi `R1` và `BiLSTM` chịu nhiễu biên độ cao tốt hơn. Chi tiết lưu tại `reports/results/extensions_summary.json` và `reports/results/corruption_summary.json`.
+`CNN1D` maintains its lead under mild noise (`σ ≤ 0.25`), channel dropout, and downsampling (`25 Hz`, `12.5 Hz`), but degrades sharply under strong Gaussian noise (`σ ≥ 0.5`), whereas `R1` and `BiLSTM` are substantially more resilient to high-amplitude noise. Full outputs are stored in `reports/results/extensions_summary.json` and `reports/results/corruption_summary.json`.
 
-![So sánh các mô hình với CI 95% theo subject](figures/model_comparison_ci.png)
+![Model comparison with 95% subject-bootstrap CI](figures/model_comparison_ci.png)
 
-![Recall theo hoạt động (20 seed GPU)](figures/activity_recall_comparison.png)
+![Per-activity recall comparison across 20 GPU seeds](figures/activity_recall_comparison.png)
 
-![Độ bền nhiễu của R1, BiLSTM và CNN1D](figures/corruption_robustness.png)
+![Corruption robustness of R1, BiLSTM, and CNN1D](figures/corruption_robustness.png)
 
-## Hạn chế
+## Limitations
 
-Tập test chỉ có chín người. Thêm seed giúp đo độ dao động khi huấn luyện nhưng không tăng số người được đánh giá. Bộ trích xuất 561 đặc trưng tự dựng chưa đạt ngưỡng đối chiếu với ma trận UCI (sai số tuyệt đối tối đa 1,981 ở ngưỡng 0,0001). R2 dùng đặc trưng chính thức và nghiên cứu chưa đánh giá độ bền khi tín hiệu bị nhiễu hoặc mất kênh. Phép đo suy luận chỉ bao gồm mô hình.
+The official test split contains only nine subjects; additional training seeds quantify optimization variance rather than subject-level generalization. The reconstructed 561-feature extractor does not pass parity against UCI's released feature matrix (maximum absolute error `1.981` vs. tolerance `0.0001`), so R2 uses the official features and R2 corruption robustness is not evaluated. Inference latency measurements cover the neural network forward pass only, excluding preprocessing and feature extraction.
 
-## Kết luận
+## Conclusion
 
-R2 đạt macro-F1 trung bình cao nhất trong ba MLP trên lượt GPU 20 seed (0,9445), tiếp theo là R3 (0,9192) và R1 (0,9084). Lượt CPU tái lập cùng thứ tự. Khoảng tin cậy ghép cặp ủng hộ R2 cao hơn R3 trên split này, còn chênh lệch giữa R2 và R1 vẫn chưa rõ ở mức người tham gia. Phân tích mô tả từ lượt 10 seed cho thấy R2 cải thiện recall nhiều nhất ở đứng và ngồi. Trong thí nghiệm mở rộng, `CNN1D` trên tín hiệu thô đạt `0,9332 ± 0,0097` và vượt chắc chắn cả `R1` (`[0,0118, 0,0415]`) lẫn `BiLSTM` (`0,8996 ± 0,0150`), cho thấy tích chập 1D khai thác cấu trúc thời gian tốt hơn làm phẳng lẫn BiLSTM trên cửa sổ 128 mẫu sạch, dù vẫn chịu nhiễu Gaussian mạnh (`σ ≥ 0,5`) kém hơn `R1`. `RBF SVM` đạt `0,9540`, nhưng khoảng tin cậy ghép cặp `SVM_RBF − R2` (`[−0,0026, 0,0253]`) vẫn chứa 0 trên 9 subject test.
+Among the three MLP representations on the 20-seed GPU run, R2 achieves the highest mean macro-F1 (`0.9445`), followed by R3 (`0.9192`) and R1 (`0.9084`), and the CPU replication reproduces the same ordering. Paired subject-bootstrap intervals support R2 over R3 on this split, whereas `R1 − R2` remains inconclusive at the subject level. Activity-level analysis shows R2 improves recall most on `STANDING` and `SITTING`. In the sequence-model extensions, `CNN1D` on raw windows reaches `0.9332 ± 0.0097` and significantly outperforms both `R1` (`[0.0118, 0.0415]`) and `BiLSTM` (`0.8996 ± 0.0150`), showing that most of R1's deficit comes from flattening temporal structure rather than missing signal information, though `CNN1D` is less robust than `R1` under strong Gaussian noise (`σ ≥ 0.5`). `RBF SVM` achieves `0.9540`, but its paired interval against MLP R2 (`[-0.0026, 0.0253]`) still includes zero across the nine test subjects.
 
-## Future work
+## Future Work
 
-- Xác minh hoặc tái tạo chính xác pipeline gốc để trích 561 feature từ tín hiệu; gate parity hiện chưa đạt.
-- Sau khi parity đạt, đánh giá corruption trên tín hiệu trước khi trích feature, dùng cùng corruption realization giữa các representation.
-- Đo end-to-end pipeline latency gồm preprocessing và feature extraction.
-- Corruption trên tín hiệu UCI HAR v1 đã lọc và window hóa vẫn chỉ mô phỏng một phần sensor failure thực tế.
+- Reconstruct or verify the exact original 561-feature extraction pipeline so parity passes at `1e-4`.
+- Once parity passes, evaluate R2 alongside raw-signal models under matched pre-extraction sensor corruptions.
+- Measure end-to-end pipeline latency including signal preprocessing and feature extraction.
+- Evaluate corruptions on unwindowed raw sensor streams rather than pre-filtered UCI HAR v1 windows.
 
-## Tái lập
+## Reproducibility
 
-Xem README để chuẩn bị dữ liệu. Để tái lập lượt chính, truyền seed 42–61 vào src.run_clean và chạy từ một thư mục kết quả riêng với PYTHONPATH trỏ về thư mục gốc repo. [Thư mục lượt GPU](clean20_gpu_cs3Tml/) lưu dự đoán theo seed, log từng fold, phiên bản thư viện và hash của dữ liệu và mã nguồn.
+See [README.md](../README.md) for environment and dataset setup. Run `src.run_clean` with seeds `42–61` from a dedicated output directory with `PYTHONPATH` set to the repo root; [the GPU run directory](clean20_gpu_cs3Tml/) archives per-seed predictions, fold logs, package versions, and data/source hashes. Reproduce the activity recall table via `python -m src.analyze_errors`, and reproduce the extensions via `python -m src.run_cnn1d`, `python -m src.run_bilstm`, `python -m src.eval_extensions`, `python -m src.run_corruption`, and `python -m src.plot_extensions`.
 
-Tạo lại bảng recall bằng `python -m src.analyze_errors` từ thư mục gốc của repo. Script đối chiếu nhãn, subject, confusion matrix, macro-F1 và accuracy với dữ liệu và kết quả đã lưu.
-
-## Tài liệu tham khảo
+## References
 
 1. N. Bento et al., “Comparing Handcrafted Features and Deep Neural Representations for Domain Generalization in Human Activity Recognition,” *Sensors*, 22(19), 7324, 2022. [doi:10.3390/s22197324](https://doi.org/10.3390/s22197324).
 2. S. K. Bashar, A. Al Fahim, and K. H. Chon, “Smartphone Based Human Activity Recognition with Feature Selection and Dense Neural Network,” *EMBC*, 2020, pp. 5888–5891. [doi:10.1109/EMBC44109.2020.9176239](https://doi.org/10.1109/EMBC44109.2020.9176239).
