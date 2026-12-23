@@ -1,0 +1,48 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{hcmut}
+\usepackage[utf8]{vietnam}
+\usepackage{indentfirst}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage[section]{placeins}
+\usepackage{comment}
+
+\begin{document}
+
+\setstretch{1.15}
+\fontsize{12pt}{16pt}\selectfont
+\emergencystretch=2em
+
+\include{Sections/1-Title}
+
+\clearpage
+\pagenumbering{arabic}
+
+\fancyfoot{}
+\fancyfoot[L]{%
+    \scriptsize\sffamily
+    Machine Learning (CO3117) -- Semester 261
+}
+\fancyfoot[R]{%
+    \scriptsize\sffamily
+    Page \thepage/\pageref{LastPage}
+}
+
+\renewcommand*\contentsname{Table of Contents}
+\renewcommand*\refname{References}
+\renewcommand*\tablename{Table}
+\renewcommand*\figurename{Figure}
+\tableofcontents
+\clearpage
+
+\include{Sections/2-Report}
+
+\addcontentsline{toc}{section}{References}
+\begingroup
+\small
+\bibliographystyle{plain}
+\bibliography{ref}
+\endgroup
+
+\end{document}

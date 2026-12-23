@@ -9,3 +9,14 @@ checkpoints/
 __pycache__/
 *.py[cod]
 plan.md
+Sample.zip
+reports/latex/*.aux
+reports/latex/*.bbl
+reports/latex/*.blg
+reports/latex/*.log
+reports/latex/*.out
+reports/latex/*.toc
+reports/latex/*.fls
+reports/latex/*.fdb_latexmk
+reports/latex/_minted*
+reports/latex/Sections/*.aux

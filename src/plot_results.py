@@ -6,6 +6,7 @@ import numpy as np
 
 
 def plot(folder=Path("reports/results")):
+    plt.rcParams.update({"font.size": 10.5, "axes.titlesize": 11.5, "axes.labelsize": 10.5, "xtick.labelsize": 9.5, "ytick.labelsize": 9.5, "legend.fontsize": 9.5})
     runs = [json.loads(path.read_text()) for path in sorted(folder.glob("clean_seed_*.json"))]
     if len(runs) != 10:
         raise ValueError(f"Expected ten clean seeds, got {len(runs)}")
@@ -21,8 +22,13 @@ def plot(folder=Path("reports/results")):
     matrix = np.mean([np.asarray(next(row["confusion_matrix"] for row in run["rows"] if row["representation"] == "R2")) for run in runs], axis=0)
     row_sums = matrix.sum(axis=1, keepdims=True)
     matrix = matrix / row_sums
-    fig, ax = plt.subplots(figsize=(6, 5))
+    fig, ax = plt.subplots(figsize=(6.4, 5.2))
     image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=1)
+    for i in range(6):
+        for j in range(6):
+            val = matrix[i, j] * 100
+            if val >= 0.5:
+                ax.text(j, i, f"{val:.1f}%", ha="center", va="center", fontsize=8.5, color="white" if matrix[i, j] > 0.55 else "#1a1a1a")
     ax.set(xticks=range(6), yticks=range(6), xticklabels=("Walk", "Upstairs", "Downstairs", "Sit", "Stand", "Lie"), yticklabels=("Walk", "Upstairs", "Downstairs", "Sit", "Stand", "Lie"), xlabel="Predicted", ylabel="Actual", title="R2 mean row-normalized confusion matrix")
     plt.setp(ax.get_xticklabels(), rotation=35, ha="right", rotation_mode="anchor")
     fig.colorbar(image, ax=ax, label="Recall")
