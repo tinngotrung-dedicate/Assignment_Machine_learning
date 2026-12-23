@@ -2,7 +2,7 @@
 
 ## Abstract
 
-This study compares three MLP input representations on the official subject-disjoint UCI HAR split. Across 20 GPU training seeds, macro-F1 was `0.9445 ± 0.0053` for the 561 released features (R2), `0.9084 ± 0.0054` for flattened inertial windows (R1), and `0.9192 ± 0.0061` for PCA-64 (R3). The paired subject-bootstrap 95% interval for `R2 − R3` was `[0.0131, 0.0377]`, while `R1 − R2` included zero. A separate 20-seed CPU run reproduced the same ordering of means. To test whether R1's gap reflects lost temporal structure, we evaluated 20-seed 1D-CNN (`0.9332 ± 0.0097`) and BiLSTM (`0.8996 ± 0.0150`) models on the raw `128×9` windows, finding that 1D convolutions significantly outperform both flattened R1 (`[0.0118, 0.0415]`) and BiLSTM (`[-0.0584, -0.0152]`), and computed paired subject-bootstrap intervals for classical baselines (`RBF SVM − R2 = [-0.0026, 0.0253]`).
+This study compares three MLP input representations on the official subject-disjoint UCI HAR split. Across 20 GPU training seeds, macro-F1 was `0.9445 ± 0.0053` for the 561 released features (R2), `0.9084 ± 0.0054` for flattened inertial windows (R1), and `0.9192 ± 0.0061` for PCA-64 (R3). The paired subject-bootstrap 95% interval for `R2 − R3` was `[0.0131, 0.0377]`, while `R1 − R2` included zero. A separate 20-seed CPU run reproduced the same ordering of means. To assess whether sequence models improve on R1, we evaluated 20-seed 1D-CNN (`0.9332 ± 0.0097`) and BiLSTM (`0.8996 ± 0.0150`) models on the raw `128×9` windows, finding that 1D convolutions significantly outperform both flattened R1 (`[0.0118, 0.0415]`) and BiLSTM (CNN1D minus BiLSTM: `[0.0152, 0.0584]`), and computed paired subject-bootstrap intervals for classical baselines (`RBF SVM − R2 = [-0.0026, 0.0253]`).
 
 ## Related Work and Scope
 
@@ -104,7 +104,7 @@ Paired 95% subject-bootstrap intervals for macro-F1 differences:
 - `CNN1D − R2`: `[-0.0460, 0.0186]`, `CNN1D − R3`: `[-0.0307, 0.0529]` (both include zero).
 - `SVM_RBF − R2`: `[-0.0026, 0.0253]`, `LR − R2`: `[-0.0045, 0.0116]`, `SVM_RBF − CNN1D`: `[-0.0178, 0.0681]` (all include zero over the 9 test subjects).
 
-Across 20 seeds, `CNN1D` surpasses `R1`, `BiLSTM`, and `R2` on dynamic activities (`WALKING` 99.0%, `WALKING_UPSTAIRS` 96.4%, `WALKING_DOWNSTAIRS` 99.5%), while trailing `R2` on static postures (`SITTING` 79.3% vs. 87.4%; `STANDING` 87.2% vs. 95.9%) where R2's gravity and angle features excel. Median batch-1 RTX 5070 Ti inference latency was `874.2 µs` (`p95 = 1,413.4 µs`) for `CNN1D` and `2,293.2 µs` (`p95 = 3,616.6 µs`) for `BiLSTM`.
+Across 20 seeds, `CNN1D` surpasses `R1`, `BiLSTM`, and `R2` on dynamic activities (`WALKING` 99.0%, `WALKING_UPSTAIRS` 96.4%, `WALKING_DOWNSTAIRS` 99.5%), while trailing `R2` on static postures (`SITTING` 79.3% vs. 87.4%; `STANDING` 87.2% vs. 95.9%) in this evaluation. Median batch-1 RTX 5070 Ti inference latency was `874.2 µs` (`p95 = 1,413.4 µs`) for `CNN1D` and `2,293.2 µs` (`p95 = 3,616.6 µs`) for `BiLSTM`.
 
 Evaluating sensor-corruption robustness over 10 seeds (`42–51`) with matched corruption realizations across `R1`, `CNN1D`, and `BiLSTM` reveals a clear robustness–accuracy trade-off:
 
@@ -130,9 +130,11 @@ Evaluating sensor-corruption robustness over 10 seeds (`42–51`) with matched c
 
 The official test split contains only nine subjects; additional training seeds quantify optimization variance rather than subject-level generalization. The reconstructed 561-feature extractor does not pass parity against UCI's released feature matrix (maximum absolute error `1.981` vs. tolerance `0.0001`), so R2 uses the official features and R2 corruption robustness is not evaluated. Inference latency measurements cover the neural network forward pass only, excluding preprocessing and feature extraction.
 
+Flattening preserves the samples and their order. The CNN comparison also changes weight sharing, parameter count, and standardization, so it cannot isolate the effect of temporal convolutions. The paired 95% intervals apply to individual comparisons without adjustment for multiple comparisons. The low-data runs subsample overlapping windows from the same training subjects and reuse full-data tuning, which limits conclusions about learning from fewer subjects or a smaller labeling budget.
+
 ## Conclusion
 
-Among the three MLP representations on the 20-seed GPU run, R2 achieves the highest mean macro-F1 (`0.9445`), followed by R3 (`0.9192`) and R1 (`0.9084`), and the CPU replication reproduces the same ordering. Paired subject-bootstrap intervals support R2 over R3 on this split, whereas `R1 − R2` remains inconclusive at the subject level. Activity-level analysis shows R2 improves recall most on `STANDING` and `SITTING`. In the sequence-model extensions, `CNN1D` on raw windows reaches `0.9332 ± 0.0097` and significantly outperforms both `R1` (`[0.0118, 0.0415]`) and `BiLSTM` (`0.8996 ± 0.0150`), showing that most of R1's deficit comes from flattening temporal structure rather than missing signal information, though `CNN1D` is less robust than `R1` under strong Gaussian noise (`σ ≥ 0.5`). `RBF SVM` achieves `0.9540`, but its paired interval against MLP R2 (`[-0.0026, 0.0253]`) still includes zero across the nine test subjects.
+Among the three MLP representations on the 20-seed GPU run, R2 achieves the highest mean macro-F1 (`0.9445`), followed by R3 (`0.9192`) and R1 (`0.9084`), and the CPU replication reproduces the same ordering. Paired subject-bootstrap intervals support R2 over R3 on this split, whereas `R1 − R2` remains inconclusive at the subject level. Activity-level analysis shows R2 improves recall most on `STANDING` and `SITTING`. In the sequence-model extensions, `CNN1D` on raw windows reaches `0.9332 ± 0.0097` and significantly outperforms both `R1` (`[0.0118, 0.0415]`) and `BiLSTM` (`0.8996 ± 0.0150`), closing about 69% of the observed mean R2–R1 gap, though `CNN1D` is less robust than `R1` under strong Gaussian noise (`σ ≥ 0.5`). `RBF SVM` achieves `0.9540`, but its paired interval against MLP R2 (`[-0.0026, 0.0253]`) still includes zero across the nine test subjects.
 
 ## Future Work
 
