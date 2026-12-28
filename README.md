@@ -40,3 +40,7 @@ This tunes the fixed MLP on five subject-group folds, fits fold-local scaling/PC
 ## Protocol
 
 See [configs/protocol.json](configs/protocol.json). Results and figures belong under `reports/`; raw data and checkpoints stay out of Git. Test subjects are reserved for the final frozen evaluation. CI over nine subjects needs cautious interpretation.
+
+## Repository History Note
+
+Initial commits were organized by project milestone from the local workspace before publishing, and author metadata was normalized to match this GitHub account.
